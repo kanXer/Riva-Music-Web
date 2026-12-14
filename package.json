@@ -16,7 +16,7 @@
     "firebase": "^13.1.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.63.0",
-    "next": "16.4.3",
+    "next": "^16.5.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "zod": "^4.6.7"
@@ -28,7 +28,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.32",
     "tailwindcss": "^4",
     "typescript": "^5"
