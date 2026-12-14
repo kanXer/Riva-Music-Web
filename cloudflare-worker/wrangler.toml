@@ -1,0 +1,8 @@
+name = "riva-music-proxy"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Optional: uncomment and set a secret, or use `npx wrangler secret put PROXY_SECRET`
+# [vars]
+# PROXY_SECRET = "change-me-to-a-random-secret"

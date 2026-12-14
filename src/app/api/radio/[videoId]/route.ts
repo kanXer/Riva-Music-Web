@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 import {
   MUSIC_BASE,
   REMIX_VERSION,
@@ -25,7 +26,7 @@ export async function GET(
     const ctx = musicRemixContext(gl);
     if (vd) (ctx.client as any).visitorData = vd;
 
-    const resp = await fetch(`${MUSIC_BASE}/youtubei/v1/next?prettyPrint=false`, {
+    const resp = await musicFetch(`${MUSIC_BASE}/youtubei/v1/next?prettyPrint=false`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

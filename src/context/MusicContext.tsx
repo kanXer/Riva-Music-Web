@@ -23,6 +23,10 @@ interface MusicContextType {
   isLoadingAudio: boolean;
   currentTime: number;
   duration: number;
+  /** Stable ref to currentTime – read this in RAF loops to avoid re-renders */
+  currentTimeRef: React.MutableRefObject<number>;
+  /** Stable ref to duration */
+  durationRef: React.MutableRefObject<number>;
   queue: Track[];
   queueIndex: number;
   repeatMode: RepeatMode;
@@ -135,6 +139,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  // Stable refs for time/duration – consumed by RAF-based UI (SeekBar, MiniProgressBar)
+  // so they can read time without causing re-renders of the whole tree.
+  const currentTimeRef = useRef(0);
+  const durationRef = useRef(0);
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
   const [repeatMode, setRepeatModeState] = useState<RepeatMode>('OFF');
@@ -291,10 +299,12 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const seek = useCallback((seconds: number) => {
     if (isUsingYtRef.current && ytPlayerRef.current?.seekTo) {
       ytPlayerRef.current.seekTo(seconds, true);
+      currentTimeRef.current = seconds;
       setCurrentTime(seconds);
       updateMediaSessionPositionState();
     } else if (audioRef.current) {
       audioRef.current.currentTime = seconds;
+      currentTimeRef.current = seconds;
       setCurrentTime(seconds);
       updateMediaSessionPositionState();
     }
@@ -360,8 +370,11 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         audioRef.current.currentTime = 0;
         void audioRef.current.play().catch(() => {});
       }
+      setCurrentTime(0);
       return;
     }
+    setCurrentTime(0);
+    setDuration(0);
     handleNextTrack();
   }, [handleNextTrack]);
 
@@ -371,10 +384,12 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     audioRef.current = audio;
 
     const onTimeUpdate = () => {
+      currentTimeRef.current = audio.currentTime;
       setCurrentTime(audio.currentTime);
       updateMediaSessionPositionState();
     };
     const onLoadedMetadata = () => {
+      durationRef.current = audio.duration || 0;
       setDuration(audio.duration || 0);
       updateMediaSessionPositionState();
     };
@@ -609,8 +624,12 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         if (isUsingYtRef.current && ytPlayerRef.current && ytPlayerRef.current.getCurrentTime) {
           const t = ytPlayerRef.current.getCurrentTime() || 0;
           const d = ytPlayerRef.current.getDuration ? (ytPlayerRef.current.getDuration() || 0) : 0;
+          currentTimeRef.current = t;
           setCurrentTime(t);
-          if (d > 0) setDuration(d);
+          if (d > 0) {
+            durationRef.current = d;
+            setDuration(d);
+          }
           updateMediaSessionPositionState();
         }
       }, 500);
@@ -938,6 +957,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       isLoadingAudio,
       currentTime,
       duration,
+      currentTimeRef,
+      durationRef,
       queue,
       queueIndex,
       repeatMode,

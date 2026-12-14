@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from 'react';
 import Image from 'next/image';
 import { useMusic } from '@/context/MusicContext';
 import { Track, LyricLine } from '@/types';
@@ -61,6 +61,127 @@ function autoPaceLyrics(lines: string[], durationSec: number): LyricLine[] {
   return out;
 }
 
+/* ============================================================
+   SeekBar – isolated component with direct DOM updates so the
+   rest of the Player never re-renders on timeupdate events.
+   ============================================================ */
+interface SeekBarProps {
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  onSeek: (seconds: number) => void;
+}
+
+const SeekBar = memo(function SeekBar({ getCurrentTime, getDuration, onSeek }: SeekBarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const currentSpanRef = useRef<HTMLSpanElement>(null);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number>(0);
+  const isDraggingRef = useRef(false);
+
+  useEffect(() => {
+    const tick = () => {
+      if (!isDraggingRef.current) {
+        const ct = getCurrentTime();
+        const dur = getDuration();
+        const pct = dur > 0 ? (ct / dur) * 100 : 0;
+
+        if (inputRef.current) {
+          inputRef.current.max = String(dur || 100);
+          inputRef.current.value = String(ct);
+          (inputRef.current as any).style.setProperty('--fill', `${pct}%`);
+        }
+        if (currentSpanRef.current) {
+          currentSpanRef.current.textContent = formatTime(ct);
+        }
+        if (fillRef.current) {
+          fillRef.current.style.width = `${pct}%`;
+        }
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [getCurrentTime, getDuration]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = parseFloat(e.target.value);
+    onSeek(val);
+    // Update display immediately while dragging
+    const dur = getDuration();
+    const pct = dur > 0 ? (val / dur) * 100 : 0;
+    if (currentSpanRef.current) currentSpanRef.current.textContent = formatTime(val);
+    if (fillRef.current) fillRef.current.style.width = `${pct}%`;
+    if (inputRef.current) (inputRef.current as any).style.setProperty('--fill', `${pct}%`);
+  };
+
+  // Duration span: needs a one-time subscription too
+  const durationSpanRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const checkDuration = () => {
+      const dur = getDuration();
+      if (durationSpanRef.current) {
+        durationSpanRef.current.textContent = formatTime(dur);
+      }
+      rafRef.current = requestAnimationFrame(checkDuration);
+    };
+    const id = requestAnimationFrame(checkDuration);
+    return () => cancelAnimationFrame(id);
+  }, [getDuration]);
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="range"
+          min="0"
+          max="100"
+          step={0.1}
+          defaultValue={0}
+          onMouseDown={() => { isDraggingRef.current = true; }}
+          onTouchStart={() => { isDraggingRef.current = true; }}
+          onMouseUp={() => { isDraggingRef.current = false; }}
+          onTouchEnd={() => { isDraggingRef.current = false; }}
+          onChange={handleChange}
+          className="riva-slider w-full"
+          style={{ '--fill': '0%' } as React.CSSProperties}
+        />
+      </div>
+      <div className="flex justify-between text-[11px] font-mono text-[var(--color-text-faint)]">
+        <span ref={currentSpanRef}>0:00</span>
+        <span ref={durationSpanRef}>0:00</span>
+      </div>
+    </div>
+  );
+});
+
+/* ============================================================
+   MiniProgressBar – thin top-of-mini-player progress line,
+   also updated via RAF so the mini player bar doesn't blink.
+   ============================================================ */
+interface MiniProgressBarProps {
+  getCurrentTime: () => number;
+  getDuration: () => number;
+}
+
+const MiniProgressBar = memo(function MiniProgressBar({ getCurrentTime, getDuration }: MiniProgressBarProps) {
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let rafId: number;
+    const tick = () => {
+      const ct = getCurrentTime();
+      const dur = getDuration();
+      const pct = dur > 0 ? (ct / dur) * 100 : 0;
+      if (barRef.current) barRef.current.style.width = `${pct}%`;
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [getCurrentTime, getDuration]);
+
+  return <div ref={barRef} className="h-full bg-[var(--color-lime)]" style={{ width: '0%' }} />;
+});
+
 export function Player() {
   const {
     currentTrack,
@@ -68,6 +189,8 @@ export function Player() {
     isLoadingAudio,
     currentTime,
     duration,
+    currentTimeRef,
+    durationRef,
     togglePlay,
     seek,
     nextTrack,
@@ -93,6 +216,10 @@ export function Player() {
     setSleepTimerMinutes,
     playTrack
   } = useMusic();
+
+  // Stable callbacks using context refs – no local state subscription needed for time
+  const getTime = useCallback(() => currentTimeRef.current, [currentTimeRef]);
+  const getDur = useCallback(() => durationRef.current, [durationRef]);
 
   const [activeTab, setActiveTab] = useState<'disk' | 'lyrics'>('disk');
   const [isFullScreenMode, setIsFullScreenMode] = useState(false);
@@ -557,22 +684,7 @@ export function Player() {
   );
 
   const seekSlider = () => (
-    <div className="flex flex-col gap-1">
-      <input
-        type="range"
-        min="0"
-        max={duration || 100}
-        step={0.1}
-        value={currentTime}
-        onChange={(e) => seek(parseFloat(e.target.value))}
-        className="riva-slider w-full"
-        style={{ '--fill': `${progressPercent}%` } as React.CSSProperties}
-      />
-      <div className="flex justify-between text-[11px] font-mono text-[var(--color-text-faint)]">
-        <span>{formatTime(currentTime)}</span>
-        <span>{formatTime(duration)}</span>
-      </div>
-    </div>
+    <SeekBar getCurrentTime={getTime} getDuration={getDur} onSeek={seek} />
   );
 
   const modePills = () => (
@@ -614,13 +726,13 @@ export function Player() {
           className="absolute top-0 left-0 right-0 h-0.5 bg-[var(--color-panel-border)]/50 cursor-pointer"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            seek(((e.clientX - rect.left) / rect.width) * duration);
+            seek(((e.clientX - rect.left) / rect.width) * durationRef.current);
           }}
         >
-          <div className="h-full bg-[var(--color-lime)] transition-[width]" style={{ width: `${progressPercent}%` }} />
+          <MiniProgressBar getCurrentTime={getTime} getDuration={getDur} />
         </div>
 
-        <div className="max-w-7xl mx-auto flex items-center gap-3 px-3.5 py-2.5">
+        <div className="max-w-2xl mx-auto flex items-center gap-3 px-3.5 py-2.5">
           <div
             className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
             onClick={() => setIsExpanded(true)}
@@ -638,6 +750,11 @@ export function Player() {
                 {isLoadingAudio ? 'Connecting to stream...' : currentTrack.artist}
               </p>
             </div>
+          </div>
+
+          {/* Desktop-only: seekbar inline in mini player */}
+          <div className="hidden md:flex items-center gap-2 flex-1 max-w-xs">
+            <SeekBar getCurrentTime={getTime} getDuration={getDur} onSeek={seek} />
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -717,7 +834,7 @@ export function Player() {
 
             {/* Glassy action row */}
             <div className="flex items-center justify-evenly py-1.5 px-1 rounded-full bg-white/[0.06] border border-white/[0.12]">
-              {glassBtn(loadSimilar, <Radio />, { badge: '50', title: 'Similar tracks', active: showSimilar })}
+              {glassBtn(loadSimilar, <Radio />, { badge: isLoadingSimilar ? '…' : similarTracks.length > 0 ? String(similarTracks.length) : undefined, title: 'Similar tracks', active: showSimilar })}
               {glassBtn(() => toggleLike(currentTrack), <Heart />, { active: liked, title: 'Like' })}
               {glassBtn(
                 handleDownloadClick,
@@ -877,7 +994,9 @@ export function Player() {
               <div>
                 <div className="flex items-center gap-1.5">
                   <Radio size={17} className="text-[var(--color-lime)]" />
-                  <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--color-lime)]">50 SIMILAR TRACKS</span>
+                  <span className="text-[10px] font-black uppercase tracking-[0.15em] text-[var(--color-lime)]">
+                    {isLoadingSimilar ? 'LOADING...' : `${similarTracks.length} SIMILAR TRACKS`}
+                  </span>
                 </div>
                 <h3 className="text-base font-bold text-[var(--color-text-primary)] mt-1">Vibe mix for {currentTrack.title}</h3>
               </div>

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 import { VISIONOS_UA } from '@/lib/innertube';
 
 export const runtime = 'nodejs';
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
       headers["Cookie"] = cookie;
     }
 
-    const audioRes = await fetch(streamUrl, { headers });
+    const audioRes = await musicFetch(streamUrl, { headers });
     if (!audioRes.ok && audioRes.status !== 206) {
       return new Response(`Upstream error ${audioRes.status}`, { status: audioRes.status });
     }

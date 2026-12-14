@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 import {
   MUSIC_BASE,
   YOUTUBE_BASE,
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
     const ctx = musicRemixContext();
     if (vd) (ctx.client as any).visitorData = vd;
 
-    const resp = await fetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
+    const resp = await musicFetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
     const ctx = musicRemixContext();
     if (vd) (ctx.client as any).visitorData = vd;
     if (browseId !== playlistId) {
-      const resp = await fetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
+      const resp = await musicFetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
 
   // ---- Fallback 2: WEB browse (app's original path) ----
   try {
-    const resp = await fetch(`${YOUTUBE_BASE}/youtubei/v1/browse?key=${WEB_KEY}&prettyPrint=false`, {
+    const resp = await musicFetch(`${YOUTUBE_BASE}/youtubei/v1/browse?key=${WEB_KEY}&prettyPrint=false`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { NextResponse } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 
 /**
  * Same-origin proxy for cover art (Google hosts can block cross-origin blob
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Host not allowed' }, { status: 403 });
     }
 
-    const upstream = await fetch(parsed.toString(), {
+    const upstream = await musicFetch(parsed.toString(), {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
     });
     if (!upstream.ok || !upstream.body) {

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 import CryptoJS from 'crypto-js';
 import {
   getYouTubeSession
@@ -122,7 +123,7 @@ async function tryPlayer(
     headers["Cookie"] = effectiveCookie;
   }
 
-  const resp = await fetch(clientSpec.url, {
+  const resp = await musicFetch(clientSpec.url, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -283,7 +284,7 @@ async function resolveDirectAudio(videoId: string, fallbackTitle?: string) {
 
   if (!query) {
     try {
-      const oembedRes = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`, {
+      const oembedRes = await musicFetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`, {
         signal: AbortSignal.timeout(2500)
       });
       if (oembedRes.ok) {
@@ -296,7 +297,7 @@ async function resolveDirectAudio(videoId: string, fallbackTitle?: string) {
   if (!query) query = videoId;
 
   const searchUrl = `https://www.jiosaavn.com/api.php?__call=autocomplete.get&_marker=0&query=${encodeURIComponent(query)}&ctx=web6dot0&_format=json`;
-  const res = await fetch(searchUrl, {
+  const res = await musicFetch(searchUrl, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
     signal: AbortSignal.timeout(3500)
   });
@@ -307,7 +308,7 @@ async function resolveDirectAudio(videoId: string, fallbackTitle?: string) {
   if (!song?.id) return null;
 
   const songUrl = `https://www.jiosaavn.com/api.php?__call=song.getDetails&pids=${song.id}&_marker=0&ctx=web6dot0&_format=json`;
-  const sRes = await fetch(songUrl, {
+  const sRes = await musicFetch(songUrl, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
     signal: AbortSignal.timeout(3500)
   });

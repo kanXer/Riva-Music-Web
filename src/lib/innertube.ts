@@ -1,3 +1,5 @@
+import { musicFetch } from './cf-proxy';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // InnerTube and YouTube API helpers for RivaMusic
 // Ported 1:1 from the Android app's InnerTubeClient.kt / Models.kt
@@ -59,7 +61,7 @@ export async function getYouTubeSession(videoId = "kJQP7kiw5Fk", force = false):
   }
 
   try {
-    const res = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=en`, {
+    const res = await musicFetch(`https://www.youtube.com/watch?v=${videoId}&hl=en`, {
       headers: {
         "User-Agent": WEB_UA,
         "Accept-Language": "en-US,en;q=0.9",
@@ -68,9 +70,20 @@ export async function getYouTubeSession(videoId = "kJQP7kiw5Fk", force = false):
     });
 
     // Capture response cookies (VISITOR_INFO1_LIVE, YSC, __Secure-YNID, etc.)
-    const rawCookies: string[] = typeof (res.headers as any).getSetCookie === 'function'
-      ? (res.headers as any).getSetCookie()
-      : [res.headers.get("set-cookie") || ""];
+    // Check X-Upstream-Set-Cookie first (set by our Cloudflare Worker), then Set-Cookie
+    let rawCookies: string[] = [];
+    const upstreamSetCookie = res.headers.get("x-upstream-set-cookie");
+    if (upstreamSetCookie) {
+      try {
+        const parsed = JSON.parse(upstreamSetCookie);
+        if (Array.isArray(parsed)) rawCookies = parsed;
+      } catch (_) {}
+    }
+    if (rawCookies.length === 0) {
+      rawCookies = typeof (res.headers as any).getSetCookie === 'function'
+        ? (res.headers as any).getSetCookie()
+        : [res.headers.get("set-cookie") || ""];
+    }
 
     const cookieHeader = rawCookies
       .map(c => (c || "").split(";")[0].trim())

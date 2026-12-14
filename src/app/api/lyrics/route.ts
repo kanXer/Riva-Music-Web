@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
+import { musicFetch } from '@/lib/cf-proxy';
 import {
   MUSIC_BASE,
   WEB_UA,
@@ -153,7 +154,7 @@ async function nativeLyrics(videoId: string): Promise<string[]> {
     const vd = await getVisitorData();
     const ctx = musicRemixContext();
     if (vd) (ctx.client as any).visitorData = vd;
-    const nextResp = await fetch(`${MUSIC_BASE}/youtubei/v1/next?prettyPrint=false`, {
+    const nextResp = await musicFetch(`${MUSIC_BASE}/youtubei/v1/next?prettyPrint=false`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": WEB_UA, "Origin": "https://music.youtube.com" },
       body: JSON.stringify({ context: ctx, videoId })
@@ -173,7 +174,7 @@ async function nativeLyrics(videoId: string): Promise<string[]> {
     })(nextData);
     if (!browseId) return [];
 
-    const browseResp = await fetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
+    const browseResp = await musicFetch(`${MUSIC_BASE}/youtubei/v1/browse?prettyPrint=false`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": WEB_UA, "Origin": "https://music.youtube.com" },
       body: JSON.stringify({ context: ctx, browseId })
