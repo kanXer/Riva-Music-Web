@@ -16,17 +16,20 @@ export async function GET(req: NextRequest) {
 
   try {
     const rangeHeader = req.headers.get('range');
+    const isYouTubeHost = /youtube\.com|googlevideo\.com|youtu\.be/i.test(streamUrl);
     const headers: Record<string, string> = {
       "User-Agent": clientUa,
-      "Referer": "https://www.youtube.com/",
-      "Origin": "https://www.youtube.com"
     };
+    if (isYouTubeHost) {
+      headers["Referer"] = "https://www.youtube.com/";
+      headers["Origin"] = "https://www.youtube.com";
+      const cookie = process.env.YOUTUBE_COOKIE;
+      if (cookie) {
+        headers["Cookie"] = cookie;
+      }
+    }
     if (rangeHeader) {
       headers["Range"] = rangeHeader;
-    }
-    const cookie = process.env.YOUTUBE_COOKIE;
-    if (cookie) {
-      headers["Cookie"] = cookie;
     }
 
     const audioRes = await musicFetch(streamUrl, { headers });

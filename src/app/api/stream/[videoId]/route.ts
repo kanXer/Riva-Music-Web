@@ -180,11 +180,38 @@ export async function GET(
   const { searchParams } = new URL(req.url);
   const qTitle = searchParams.get('title') || '';
   const qArtist = searchParams.get('artist') || '';
+  const directOnly = searchParams.get('direct') === '1';
   const initialQuery = `${qTitle} ${qArtist}`.trim();
 
   try {
     // 2. Race: Direct Clean Music Resolver vs Parallel Fast YouTube Clients
     const directPromise = resolveDirectAudio(videoId, initialQuery);
+
+    if (directOnly) {
+      const direct = await directPromise;
+      if (direct?.url) {
+        const directResult = {
+          url: direct.url,
+          mimeType: "audio/mp4",
+          itag: 140,
+          bitrate: 320000,
+          durationMs: (parseInt(direct.duration || "0", 10) || 180) * 1000,
+          title: direct.title,
+          author: direct.artist,
+          userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        };
+        streamCache.set(videoId, {
+          data: directResult,
+          expiry: Date.now() + 2 * 60 * 60 * 1000
+        });
+        return jsonWithCors(directResult, {
+          headers: {
+            'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+          }
+        });
+      }
+      return jsonWithCors({ error: "Direct stream not found", playability: "NOT_FOUND" }, { status: 404 });
+    }
 
     const ytPromise = (async () => {
       let session;

@@ -686,21 +686,36 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           if (ytIntervalRef.current) clearInterval(ytIntervalRef.current);
           if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
 
-          // If the audio URL is already CORS-friendly and directly playable (e.g. JioSaavn CDN),
-          // play it directly without passing through proxy for zero TTFB lag and instant background audio!
-          const isDirectCdn = data.url.includes('saavncdn.com');
-          const finalAudioSrc = isDirectCdn
-            ? data.url
-            : `/api/audio-proxy?url=${encodeURIComponent(data.url)}&ua=${encodeURIComponent(data.userAgent || '')}`;
+          // Always proxy audio through /api/audio-proxy on our own origin (Vercel)
+          // so the browser never needs direct access to external audio CDNs.
+          const toProxyUrl = (url: string, ua?: string) =>
+            `/api/audio-proxy?url=${encodeURIComponent(url)}&ua=${encodeURIComponent(ua || '')}`;
 
           const audio = audioRef.current;
-          audio.src = finalAudioSrc;
+          audio.src = toProxyUrl(data.url, data.userAgent);
           try {
             await audio.play();
             setIsPlaying(true);
           } catch (playErr) {
-            console.warn('Audio playback error, trying fallback:', playErr);
-            startYtFallback(videoId);
+            console.warn('Audio playback error, trying direct stream via Vercel proxy:', playErr);
+            let recovered = false;
+            if (!data.url.includes('saavncdn.com')) {
+              try {
+                const directRes = await fetch(`/api/stream/${videoId}?${queryStr ? `${queryStr}&` : ''}direct=1`);
+                if (directRes.ok && isSubscribed) {
+                  const directData = await directRes.json();
+                  if (directData.url) {
+                    audio.src = toProxyUrl(directData.url, directData.userAgent);
+                    await audio.play();
+                    setIsPlaying(true);
+                    recovered = true;
+                  }
+                }
+              } catch (_) {}
+            }
+            if (!recovered) {
+              startYtFallback(videoId);
+            }
           }
         } else {
           startYtFallback(videoId);

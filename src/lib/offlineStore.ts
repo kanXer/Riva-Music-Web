@@ -278,12 +278,9 @@ export async function startDownload(track: StartDownloadTrack): Promise<void> {
     const streamData = await streamRes.json();
     if (!streamData.url) throw new Error('No audio URL available for this track');
 
-    // If stream URL is direct CORS CDN (e.g. JioSaavn), download directly for speed & stability;
-    // otherwise use our server audio-proxy.
-    const isDirect = streamData.url.includes('saavncdn.com');
-    const audioDownloadUrl = isDirect
-      ? streamData.url
-      : `/api/audio-proxy?url=${encodeURIComponent(streamData.url)}&ua=${encodeURIComponent(streamData.userAgent || '')}`;
+    // Always download through our same-origin Vercel audio-proxy so the browser
+    // only interacts with our app domain even on restricted networks.
+    const audioDownloadUrl = `/api/audio-proxy?url=${encodeURIComponent(streamData.url)}&ua=${encodeURIComponent(streamData.userAgent || '')}`;
 
     // 2. Download audio with progress
     const audioBlob = await fetchBlobWithProgress(audioDownloadUrl, (received, total) => {
